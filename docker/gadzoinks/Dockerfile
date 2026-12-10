@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir \
 COPY main.py .
 COPY EmbeddedMetadata.py .
 COPY WorkflowParser4.py .
+COPY gz_migrate.py .
 
 # Tagging. Prefixed module names: a plain `vocabulary.py` has already been
 # shadowed once by a PyPI package of the same name, and in a flat app

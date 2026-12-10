@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from WorkflowParser4 import parse_comfyui_workflow_async
 from EmbeddedMetadata import extract_from_tags
 import gz_tagger
+import gz_migrate
 
 # gz_asset_metadata.meta_source: who wrote the row.
 #   'gadzoinks' - the ComfyUI node posted it to /gz/ingest (authoritative)
@@ -29,6 +30,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(gz_migrate.router)
 
 def dprint(s):
     # flush: Docker doesn't give Python a terminal, so unflushed prints can sit in a
@@ -120,6 +122,7 @@ def _tagging_loop():
 @app.on_event("startup")
 async def startup():
     global _tag_thread
+    gz_migrate.init(get_connection)
     ensure_schema()
     cfg = gz_tagger.Config()
     if not cfg.enabled:
