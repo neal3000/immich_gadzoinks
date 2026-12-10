@@ -132,6 +132,14 @@ Immich search extended with AI Generation fields: prompt text, architecture, mod
 
 ---
 
+## Moving a library between servers
+
+[gzsync](https://github.com/neal3000/gzsync) copies photos, tags, albums and all Gadzoinks
+data from one server to another, skipping duplicates. It works over HTTP with Immich API keys.
+The sidecar endpoints it uses are documented in [docker/gadzoinks/MIGRATE_API.md](docker/gadzoinks/MIGRATE_API.md).
+
+---
+
 ## License
 
 GNU General Public License v3.0 — see [LICENSE](LICENSE)
