@@ -76,7 +76,10 @@ COPY ./packages/plugin-core/mise.toml ./packages/plugin-core/
 ENV MISE_TRUSTED_CONFIG_PATHS=/usr/src/app/mise.toml
 ENV MISE_DATA_DIR=/buildcache/mise
 ENV MISE_DISABLE_TOOLS=flutter
+# The token is optional. CI passes one because shared runners hit GitHub's anonymous API limit.
 RUN --mount=type=cache,id=mise-tools-${TARGETPLATFORM},target=/buildcache/mise \
+  --mount=type=secret,id=github_token \
+  if [ -s /run/secrets/github_token ]; then export MISE_GITHUB_TOKEN="$(cat /run/secrets/github_token)"; fi && \
   mise install --locked
 
 COPY ./packages/plugin-core ./packages/plugin-core/
