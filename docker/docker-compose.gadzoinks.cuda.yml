@@ -1,0 +1,12 @@
+# Added by `gz.sh install --gpu`. Needs the NVIDIA Container Toolkit.
+services:
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:?run this through gz.sh}-cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities:
+                - gpu

@@ -1,0 +1,25 @@
+# Laid over docker-compose.dev.yml by `gz.sh dev`: puts Caddy in the stack and
+# points the sidecar at the Immich container instead of localhost.
+services:
+  caddy:
+    image: docker.io/library/caddy:2-alpine
+    ports:
+      - '${GZ_PORT:-2281}:2281'
+    environment:
+      GZ_WEB_UPSTREAM: immich-web:3000
+    volumes:
+      - ./gadzoinks.Caddyfile:/etc/caddy/Caddyfile:ro
+    restart: unless-stopped
+
+  immich-server:
+    environment:
+      GADZOINKS_URL: http://gadzoinks:2289
+
+  gadzoinks:
+    environment:
+      IMMICH_URL: http://immich-server:2283
+    volumes:
+      - gz-models:/models
+
+volumes:
+  gz-models:

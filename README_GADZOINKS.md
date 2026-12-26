@@ -146,7 +146,35 @@ GNU General Public License v3.0 — see [LICENSE](LICENSE)
 
 ---
 
-## Install notes
+## Quick install
+
+One script runs the whole stack in Docker: Immich with the patched web app, the Gadzoinks
+sidecar, Postgres, machine learning and Caddy. Only port 2281 is published.
+
+```
+git clone --depth 1 -b immich_gadzoinks_v3 https://github.com/neal3000/immich_gadzoinks.git
+cd immich_gadzoinks
+./gz.sh install
+```
+
+It builds the server and sidecar, starts everything in order, then asks for an admin email and
+password. It creates the account, enables tags and star ratings, makes an API key, gives it to
+the sidecar and prints what to enter in ComfyUI's Gadzoinks settings.
+
+- `--data DIR` chooses where photos and the database live (default `~/immich-gz-data`).
+- `--port N` changes the port.
+- `--gpu` runs machine learning on an NVIDIA GPU (needs the NVIDIA Container Toolkit).
+- `--pull` uses images published by the `Gadzoinks images` workflow instead of building.
+
+Later: `./gz.sh update`, `up`, `down`, `status`, `logs`. `./gz.sh dev` runs the hot-reload
+development stack on the same port and data (needs [mise](https://mise.run)).
+
+The `/gz/` read, search and ingest endpoints do not require a login. Keep port 2281 on a
+trusted network or VPN.
+
+---
+
+## Manual development install
 ```
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker $USER

@@ -1,0 +1,81 @@
+# Publishes the two images that differ from stock Immich, so machines can run
+# `./gz.sh install --pull` instead of building.
+name: Gadzoinks images
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [immich_gadzoinks_v3]
+    paths:
+      - 'server/**'
+      - 'web/**'
+      - 'i18n/**'
+      - 'packages/**'
+      - 'docker/gadzoinks/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/gadzoinks-images.yml'
+
+concurrency:
+  group: gadzoinks-images-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+        image: [server, sidecar]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          - image: server
+            context: .
+            file: server/Dockerfile
+          - image: sidecar
+            context: docker/gadzoinks
+            file: docker/gadzoinks/Dockerfile
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          provenance: false
+          tags: ghcr.io/${{ github.repository_owner }}/immich-gadzoinks-${{ matrix.image }}:${{ github.sha }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        image: [server, sidecar]
+    env:
+      NAME: ghcr.io/${{ github.repository_owner }}/immich-gadzoinks-${{ matrix.image }}
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          docker buildx imagetools create -t "$NAME:latest" -t "$NAME:$GITHUB_SHA" \
+            "$NAME:$GITHUB_SHA-amd64" "$NAME:$GITHUB_SHA-arm64"

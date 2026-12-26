@@ -1,0 +1,8 @@
+:2281 {
+	handle /gz/* {
+		reverse_proxy gadzoinks:2289
+	}
+	handle {
+		reverse_proxy {$GZ_WEB_UPSTREAM}
+	}
+}
