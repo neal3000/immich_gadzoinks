@@ -98,9 +98,39 @@ check_data_free() {
   done
 }
 
+# Stop early if something else has the port. This stack's own Caddy does not count.
+check_port() {
+  local p row project name ports holder=''
+  p="${1:-$(port)}"
+  case "$p" in ''|*[!0-9]*) die "'$p' is not a port number" ;; esac
+  while IFS='|' read -r project name ports; do
+    case "$ports" in
+      *":$p->"*)
+        case "$project" in immich-gadzoinks|immich-dev) return 0 ;; esac
+        holder="the Docker container $name" ;;
+    esac
+  done < <("${DOCKER[@]}" ps --format '{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.Ports}}')
+  if [ -z "$holder" ]; then
+    if command -v ss >/dev/null; then
+      row="$(ss -Hltnp "sport = :$p")"
+      # Without root, ss shows other users' sockets but not the program's name.
+      if [ -n "$row" ]; then
+        holder="$(sed -n 's/.*users:(("\([^"]*\)",pid=\([0-9]*\).*/\1 (pid \2)/p' <<<"$row" | head -1)"
+        [ -n "$holder" ] || holder="another program (sudo ss -ltnp | grep :$p shows which)"
+      fi
+    elif command -v lsof >/dev/null; then
+      holder="$(lsof -nP -iTCP:"$p" -sTCP:LISTEN 2>/dev/null | awk 'NR == 2 { print $1 " (pid " $2 ")" }')" || true
+    fi
+  fi
+  [ -z "$holder" ] || die "port $p is already used by $holder.
+Pick another port:  ./gz.sh install --port $((p + 1))
+Or, if it is a Caddy from an earlier manual install, remove its :$p block and reload it."
+}
+
 start() {
   dev down --remove-orphans >/dev/null 2>&1 || true
   check_data_free immich-gadzoinks
+  check_port
   say "Starting (the first start can take a few minutes)"
   if ! prod up -d --remove-orphans --wait --wait-timeout 900; then
     prod ps -a
@@ -135,6 +165,7 @@ cmd_install() {
     shift
   done
   need_docker
+  check_port "$port_arg"
 
   [ -f "$ENV_FILE" ] || fresh=1
   [ -n "$data" ] || data="$(env_get UPLOAD_LOCATION)"
@@ -228,6 +259,7 @@ cmd_dev() {
   command -v mise >/dev/null || die "dev needs mise. Install it with: curl https://mise.run | sh"
   prod down
   check_data_free immich-dev
+  check_port
   say "Building plugins"
   (cd "$ROOT" && mise trust && mise run //:plugins)
   say "Starting the development stack"
