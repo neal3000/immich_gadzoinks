@@ -164,6 +164,8 @@ the sidecar and prints what to enter in ComfyUI's Gadzoinks settings.
 - `--data DIR` chooses where photos and the database live (default `~/immich-gz-data`).
 - `--port N` changes the port.
 - `--gpu` runs machine learning on an NVIDIA GPU (needs the NVIDIA Container Toolkit).
+- `--tagging` adds `ai/` tags to images automatically, `--no-tagging` leaves that off. Without
+  either, the installer asks once. The setting is `GZ_TAG_ENABLED` in `docker/.env`.
 - `--pull` uses images published by the `Gadzoinks images` workflow instead of building.
 
 Later: `./gz.sh update`, `up`, `down`, `status`, `logs`. `./gz.sh dev` runs the hot-reload

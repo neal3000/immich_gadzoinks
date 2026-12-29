@@ -19,6 +19,8 @@ Usage: ./gz.sh COMMAND
       --port N          port to serve on (default: 2281)
       --gpu | --cpu     machine learning on an NVIDIA GPU, or on the CPU (default)
       --pull | --build  use published images, or build from this checkout (default)
+      --tagging | --no-tagging
+                        tag images automatically by what they show (asks if not given)
   setup               Create the admin account (or log in), enable tags and star
                       ratings, make an API key and give it to the sidecar
   up | down           Start or stop. Data is kept.
@@ -48,6 +50,25 @@ env_set() {
 
 need_env() { [ -f "$ENV_FILE" ] || die "not installed yet. Run: ./gz.sh install"; }
 port() { local p; p="$(env_get GZ_PORT)"; echo "${p:-2281}"; }
+
+# Tags are written to the library, so automatic tagging is only on if asked for.
+# A choice made before is kept.
+choose_tagging() {
+  local choice="$1" reply
+  if [ -z "$choice" ]; then
+    [ -z "$(env_get GZ_TAG_ENABLED)" ] || return 0
+    if [ ! -t 0 ]; then
+      echo "Automatic tagging is off. Turn it on with: ./gz.sh install --tagging"
+      return 0
+    fi
+    say "Automatic tagging"
+    echo "Adds tags such as ai/beach to every image, by looking at it. Runs in the background"
+    echo "on the CPU, about 1.7 images a second, and downloads a 400 MB model."
+    read -r -p "Turn on automatic tagging? [y/N] " reply
+    case "$reply" in [yY]*) choice=1 ;; *) choice=0 ;; esac
+  fi
+  env_set GZ_TAG_ENABLED "$choice"
+}
 
 # --- docker -----------------------------------------------------------------
 need_docker() {
@@ -151,7 +172,7 @@ fetch_images() {
 
 # --- commands ---------------------------------------------------------------
 cmd_install() {
-  local data='' port_arg='' ml='' tag='' fresh=0
+  local data='' port_arg='' ml='' tag='' tagging='' fresh=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --data) data="${2:?--data needs a directory}"; shift ;;
@@ -160,6 +181,8 @@ cmd_install() {
       --cpu) ml=cpu ;;
       --pull) tag=latest ;;
       --build) tag=local ;;
+      --tagging) tagging=1 ;;
+      --no-tagging) tagging=0 ;;
       *) usage; die "unknown option $1" ;;
     esac
     shift
@@ -195,6 +218,7 @@ ENV
   [ -z "$tag" ] || env_set GZ_TAG "$tag"
   [ -n "$(env_get GZ_TAG)" ] || env_set GZ_TAG local
   mkdir -p "$data/photos" "$data/postgres"
+  choose_tagging "$tagging"
 
   if [ "$(env_get GZ_ML)" = cuda ]; then
     grep -qi nvidia <<<"$("${DOCKER[@]}" info 2>/dev/null)" ||
