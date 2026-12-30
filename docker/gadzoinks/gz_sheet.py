@@ -73,6 +73,7 @@ class Figure:
     face: float = 0.0  # share of the head that is skin coloured
     facing: str = ""  # which way the nose points in the picture
     kind: str = ""  # front, back or side
+    uneven: float = 0.0  # share of the upper body whose colour differs from its mirror image
 
 
 def decode(data: bytes) -> np.ndarray:
@@ -180,6 +181,28 @@ def _measure(img, fig):
     fig.face = float(hs.sum() / max(1, head.sum()))
     if hs.any() and head.any():
         fig.facing = "right" if np.nonzero(hs)[1].mean() > np.nonzero(head)[1].mean() else "left"
+    fig.uneven = _unevenness(img[y:y + h, x:x + w], fig.mask[y:y + h, x:x + w])
+
+
+def _unevenness(crop, mask):
+    """How much of the head and chest differs in colour from its own mirror image. Finds
+    what the outline can't show, such as a braid lying in front of one shoulder."""
+    H = 400
+    W = max(8, round(crop.shape[1] * H / crop.shape[0]))
+    top = H // 3
+    lab = cv2.cvtColor(cv2.resize(crop, (W, H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2LAB)
+    lab = cv2.GaussianBlur(lab.astype(np.float32), (0, 0), 4)[:top]
+    m = cv2.resize(mask, (W, H), interpolation=cv2.INTER_AREA)[:top] > 127
+    lab[:, :, 0] *= 0.5  # light from one side is not a difference
+    scores = []
+    # The body is rarely centred in its box, so try each axis near the middle.
+    for mid in range(int(W * .35), int(W * .65) + 1):
+        r = min(mid, W - mid)
+        both = m[:, mid - r:mid][:, ::-1] & m[:, mid:mid + r]
+        if r and both.sum() * 2 > m.sum() * 0.8:
+            diff = lab[:, mid - r:mid][:, ::-1] - lab[:, mid:mid + r]
+            scores.append(float((np.linalg.norm(diff, axis=2)[both] > 18).mean()))
+    return min(scores, default=0.0)
 
 
 def _classify(figs):
@@ -222,7 +245,7 @@ def _iou(a, b):
 def is_asymmetric(front: Figure) -> bool:
     """Hair or a prop on one side: a flipped side view would contradict the others."""
     top = 256 // 3
-    return _iou(_shape(front)[:top], _shape(front, True)[:top]) < 0.85
+    return front.uneven > 0.12 or _iou(_shape(front)[:top], _shape(front, True)[:top]) < 0.85
 
 
 @dataclass
@@ -255,7 +278,8 @@ def choose_views(figs: list[Figure], mirror=True) -> tuple[dict[str, View], list
         if not mirror:
             continue
         if front and is_asymmetric(front):
-            warnings.append(f"There is no {name} view, and the character isn't symmetrical, so none was made by flipping.")
+            warnings.append(f"There is no {name} view, and the character isn't symmetrical, so none was made by flipping. "
+                            f"To flip the {other} one anyway, choose the figures with views.")
         else:
             views[name] = View(views[other].figure, mirrored=True)
             warnings.append(f"The {name} view is a flipped copy of the {other} one.")
