@@ -8,7 +8,8 @@ WORKDIR /app
 # tagging into its own container this is the line that moves.
 RUN pip install --no-cache-dir \
         fastapi uvicorn psycopg2-binary requests \
-        onnxruntime pillow numpy pyyaml huggingface-hub
+        onnxruntime pillow numpy pyyaml huggingface-hub \
+        opencv-python-headless
 
 COPY main.py .
 COPY EmbeddedMetadata.py .
@@ -24,6 +25,10 @@ COPY gz_taxonomy.py .
 COPY gz_prompts.py .
 COPY gz_taggers.py .
 COPY gz_vocabulary.yaml .
+
+# Character sheets: /gz/sheet/*
+COPY gz_sheet.py .
+COPY gz_sheet_api.py .
 
 # Model cache. Mount a volume here or the ~400MB model is downloaded again
 # on every rebuild; the loader checks this cache before touching the network,

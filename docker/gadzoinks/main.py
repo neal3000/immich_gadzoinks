@@ -15,6 +15,7 @@ from WorkflowParser4 import parse_comfyui_workflow_async
 from EmbeddedMetadata import extract_from_tags
 import gz_tagger
 import gz_migrate
+import gz_sheet_api
 
 # gz_asset_metadata.meta_source: who wrote the row.
 #   'gadzoinks' - the ComfyUI node posted it to /gz/ingest (authoritative)
@@ -31,6 +32,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(gz_migrate.router)
+app.include_router(gz_sheet_api.router)
 
 def dprint(s):
     # flush: Docker doesn't give Python a terminal, so unflushed prints can sit in a
