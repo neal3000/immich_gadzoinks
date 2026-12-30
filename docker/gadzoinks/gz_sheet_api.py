@@ -337,6 +337,11 @@ class Job:
         replaced -= set(everything)
         if replaced:
             immich.untag(tag_id, sorted(replaced))
+        # And one that finds just the sheet. If another sheet had this id, it moves here.
+        tag_id = immich.tag(_tag_name("sheet", self.sheet_id), [self.asset["id"]])
+        old = immich.tagged(tag_id) - {self.asset["id"]}
+        if body.replace and old:
+            immich.untag(tag_id, sorted(old))
         if body.album:
             immich.add_to_album(body.album, [v["asset_id"] for v in self.views])
         self.progress = 1.0

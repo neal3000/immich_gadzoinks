@@ -204,6 +204,7 @@ def api():
     assert len(shapes) == 1 and next(iter(shapes))[0] == next(iter(shapes))[1], shapes
     first = {v["view"]: v["asset_id"] for v in job["views"]}
     assert under("character_6296") == {one, *first.values()}, "the views and the sheet"
+    assert under("sheet_6296") == {one}
     by_hand = add("beach.png", sheet()[:400])
     under("character_6296").add(by_hand)
 
@@ -215,6 +216,7 @@ def api():
     assert under("front_6296") == {job["views"][0]["asset_id"]} and not under("left_6296")
     assert first["front"] in FakeImmich.assets, "old views are kept"
     assert under("character_6296") == {one, two, by_hand, *(v["asset_id"] for v in job["views"])}, "without the old views"
+    assert under("sheet_6296") == {two}, "the tag moves with the id"
 
     # Given and generated ids.
     job = split(asset_id=one, id="Jane", size=512, background="transparent", album=None)
