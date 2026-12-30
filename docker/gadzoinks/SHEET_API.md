@@ -4,6 +4,9 @@ Splits a character sheet that is already in Immich into front, back, left and ri
 and saves them to Immich as new images. For Meshy's multi-view, or anything else that wants
 one picture per side.
 
+You don't have to call this yourself: the GZViewer Mac app does it from *Split Character Sheet…*,
+and *Load Character Views From Immich* in `comfyui_gprompts` loads the results into ComfyUI by id.
+
 Pass an asset id, not an image. Send your own Immich API key in `x-api-key`; everything is
 done with it, so results belong to you. A key without full access needs `asset.read`,
 `asset.download`, `asset.upload`, `asset.delete` (only to bring a view back from the trash),

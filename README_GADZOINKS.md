@@ -27,7 +27,7 @@ Install via **ComfyUI Manager**, or manually from:
 - Registry: https://registry.comfy.org/nodes/gprompts
 - GitHub: https://github.com/GadzoinksOfficial/comfyui_gprompts
 
-The `comfyui_gprompts` node pack contains a few helpful nodes along with save to immich server. gprompts is a powerful prompt expansion tool, and string formatter let you build strings from multiple sources and system variables (date, hostname,OS name...)
+The `comfyui_gprompts` node pack contains a few helpful nodes along with ones that save to an Immich server and load images back from it. gprompts is a powerful prompt expansion tool, and string formatter let you build strings from multiple sources and system variables (date, hostname,OS name...)
 
 ---
 
@@ -43,6 +43,8 @@ The `comfyui_gprompts` node pack contains a few helpful nodes along with save to
 | AI Generation panel in viewer  | ✗ | ✓ |
 | Download Workflow button       | ✗ | ✓ |
 | Search by prompt, model, LoRA  | ✗ | ✓ |
+| Automatic `ai/` tags (optional) | ✗ | ✓ |
+| Split character sheets into views | ✗ | ✓ |
 
 ---
 
@@ -57,6 +59,40 @@ The `comfyui_gprompts` node pack contains a few helpful nodes along with save to
 Immich search extended with AI Generation fields: prompt text, architecture, model, and LoRA.
 
 ![Immich search dialog showing AI Generation filter fields](images/search.png)
+
+---
+
+## Automatic tagging
+
+Off by default. When it's on, the sidecar tags images by what they show, under `ai/`, on the CPU.
+`./gz.sh install` asks about it once. To turn it on later, set `GZ_TAG_ENABLED=1` in `docker/.env`
+and run `./gz.sh up`. The first pass over a large library takes hours.
+
+`GZ_TAG_PROMPT_BOOST` (default 0, try 0.17) also adds a tag the model is less sure of, if the image's
+prompt names it. This and the other settings are in
+[docker/gadzoinks/README-tagger.md](docker/gadzoinks/README-tagger.md).
+
+---
+
+## Character sheets
+
+Splits a character sheet that is already in Immich into front, back, left and right views on a plain
+background, and saves them as new images in the *Character Views* album. For Meshy's multi-view, or
+anything else that wants one picture per side. For `sheetB_6315_00001_.png`:
+
+| image | tags |
+|---|---|
+| each view, such as `sheetB_6315_front.png` | `front_6315` (or `back_`, `left_`, `right_`) and `character_6315` |
+| the sheet | `sheet_6315` and `character_6315` |
+
+The ID comes from the file name, or you choose one, such as `Jane`. A missing side view is made by
+flipping the other one, unless the character isn't symmetrical, such as with a braid over one shoulder.
+
+- **From the GZViewer Mac app**: right-click a sheet, *Split Character Sheet…*
+- **From ComfyUI**: *Load Character Views From Immich* in `comfyui_gprompts` loads the views by ID.
+- **From a script**: see [docker/gadzoinks/SHEET_API.md](docker/gadzoinks/SHEET_API.md).
+
+It runs on the CPU, about a minute per sheet, so the GPU stays free for ComfyUI.
 
 ---
 
@@ -75,22 +111,22 @@ Immich search extended with AI Generation fields: prompt text, architecture, mod
 ┌─────────────────────────────────────────────────────┐
 │  Caddy (reverse proxy)                              │
 │  /gz/*  ──────────────────► Gadzoinks server        │
-│  everything else  ────────► Immich (unchanged)      │
+│  everything else  ────────► Immich                  │
 └───────┬───────────────────────────────┬─────────────┘
         │ /gz REST calls                │ standard Immich API
         ▼                               ▼
 ┌───────────────────┐        ┌──────────────────────┐
 │  Gadzoinks server │        │  Immich              │
-│  (Docker)         │        │  (Docker, unmodified)│
+│  (Docker)         │        │  (Docker, patched)   │
 │  FastAPI          │        └──────────────────────┘
-│  metadata ingest  │
-│  XMP sidecar      │
+│  metadata, search │
+│  tags, sheets     │
 └───────┬───────────┘
         │ SQL write
         ▼
 ┌─────────────────────────────────────────────────────┐
 │  Postgres                                           │
-│  assets (Immich)  ·  gz_generation_metadata         │
+│  asset (Immich)  ·  gz_* tables                     │
 └───────────────────────┬─────────────────────────────┘
                         │ read on panel open
                         ▼
@@ -106,29 +142,32 @@ Immich search extended with AI Generation fields: prompt text, architecture, mod
 
 ## Components
 
-### docker-compose.gz.yml
-- Adds the Gadzoinks FastAPI server as a Docker service alongside the Immich stack
-- Shares the Immich Postgres instance; mounts the Immich upload volume for sidecar writing
-- Adds Caddy as the reverse proxy service
+### gz.sh
+- Installs, updates, starts and stops the whole stack. See *Quick install*
 
-### Caddyfile
-- `/gz/*` routed to the Gadzoinks FastAPI server container
-- All other requests forwarded to the standard Immich server unchanged
+### docker/docker-compose.gadzoinks.yml
+- The stack: Immich with the patched server and web app, the Gadzoinks sidecar, machine learning,
+  Postgres, Redis (Valkey) and Caddy. The sidecar shares Immich's Postgres
 
-### gz-server/main.py
-- FastAPI app handling `POST /gz/metadata` — receives and stores generation metadata
-- Writes metadata to a dedicated Postgres table keyed by Immich asset ID
-- Writes XMP sidecar file into the Immich upload directory for the asset
+### docker/gadzoinks.Caddyfile
+- `/gz/*` goes to the sidecar, everything else to Immich
 
-### gz-server/schema.sql
-- Postgres table `gz_generation_metadata` linked to Immich `assets` by asset ID
-- Columns: `prompt`, `model`, `seed`, `steps`, `cfg`, `sampler`, `generated_on`, `workflow_json`
+### docker/gadzoinks
+- `main.py`: the FastAPI app. Receives and stores generation metadata, serves it to the viewer
+  (`GET /gz/assets/{id}/meta` and `/workflow`), searches it (`POST /gz/search`), and creates its
+  tables: `gz_asset_metadata`, linked to Immich's `asset` by ID, and others for architectures, LoRAs
+  and workflows
+- `gz_tagger.py`: automatic tagging
+- `gz_sheet.py`, `gz_sheet_api.py`: splitting character sheets
+- `gz_migrate.py`: moving data between servers
 
-### immich-patch/AIGenerationDetail.svelte
-- New Svelte component added to the Immich asset detail panel
-- Fetches metadata from `GET /gz/metadata/:assetId` and renders it in the viewer
-- "Download Workflow" button — retrieves and downloads the stored workflow JSON
-- Only rendered when a metadata record exists for the asset
+### server/src/services/gadzoinks.service.ts
+- Sends the generation metadata embedded in any imported file to the sidecar, so images from ComfyUI,
+  A1111, Forge, NovelAI and others are read however they were uploaded
+
+### web/src/lib/components/asset-viewer/DetailPanelGadzoinks.svelte
+- The AI Generation panel in the asset viewer, with the *Download workflow* button. Only shown when an
+  image has metadata
 
 ---
 
@@ -172,7 +211,7 @@ Later: `./gz.sh update`, `up`, `down`, `status`, `logs`. `./gz.sh dev` runs the 
 development stack on the same port and data (needs [mise](https://mise.run)).
 
 The `/gz/` read, search and ingest endpoints do not require a login. Keep port 2281 on a
-trusted network or VPN.
+trusted network or VPN. Splitting character sheets does need an Immich API key.
 
 ---
 

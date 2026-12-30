@@ -91,6 +91,9 @@ On "woman riding a flying dragon over a beach, buddha statues in background":
 the prompt is what promotes them. A `spacecraft` prediction at 0.26 still
 fails, because nothing asked for one.
 
+The default is 0, no boost. Changing it only affects images tagged from then on. To apply it to the
+rest, clear `mapped_vocab` as above.
+
 ## It only ever adds
 
 Tags already written stay if you later edit the vocabulary so a path is no
