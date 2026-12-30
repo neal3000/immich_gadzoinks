@@ -203,6 +203,9 @@ def api():
     shapes = {cv2.imdecode(np.frombuffer(FakeImmich.assets[v["asset_id"]]["data"], np.uint8), -1).shape for v in job["views"]}
     assert len(shapes) == 1 and next(iter(shapes))[0] == next(iter(shapes))[1], shapes
     first = {v["view"]: v["asset_id"] for v in job["views"]}
+    assert under("character_6296") == {one, *first.values()}, "the views and the sheet"
+    by_hand = add("beach.png", sheet()[:400])
+    under("character_6296").add(by_hand)
 
     # The same id again needs a decision, and then a tag still finds one image.
     two = add("other_6296_00001_.png", sheet(("side-right", "side-left"))[:, ::-1].copy())
@@ -211,6 +214,7 @@ def api():
     job = split(asset_id=two, replace=True, views={"front": {"figure": 4}, "back": {"figure": 1}})
     assert under("front_6296") == {job["views"][0]["asset_id"]} and not under("left_6296")
     assert first["front"] in FakeImmich.assets, "old views are kept"
+    assert under("character_6296") == {one, two, by_hand, *(v["asset_id"] for v in job["views"])}, "without the old views"
 
     # Given and generated ids.
     job = split(asset_id=one, id="Jane", size=512, background="transparent", album=None)

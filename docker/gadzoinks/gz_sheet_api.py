@@ -95,10 +95,10 @@ class Immich:
                 self.call("POST", "/trash/restore/assets", json={"ids": [r["id"]]})
         return r["id"]
 
-    def tag(self, value: str, asset_id: str):
+    def tag(self, value: str, asset_ids: list[str]) -> str:
         made = self.call("PUT", "/tags", json={"tags": [value]}).json()
         tag = next((t for t in made if t["value"] == value), made[-1])
-        self.call("PUT", f"/tags/{tag['id']}/assets", json={"ids": [asset_id]})
+        self.call("PUT", f"/tags/{tag['id']}/assets", json={"ids": asset_ids})
         return tag["id"]
 
     def untag(self, tag_id: str, asset_ids: list[str]):
@@ -310,16 +310,18 @@ class Job:
 
         # Next to the sheet in the timeline, wherever that is.
         when = self.asset.get("fileCreatedAt") or datetime.now(timezone.utc).isoformat()
+        replaced = set()
         for name, picture in pictures.items():
             file_name = f"{self.prefix}_{self.sheet_id}_{name}.png"
             new_id = immich.upload(file_name, gz_sheet.encode(picture), when)
             tag = _tag_name(name, self.sheet_id)
-            tag_id = immich.tag(tag, new_id)
+            tag_id = immich.tag(tag, [new_id])
             if body.replace:
                 # So a tag always finds exactly one image. The old ones stay, untagged.
                 old = immich.tagged(tag_id) - {new_id}
                 if old:
                     immich.untag(tag_id, sorted(old))
+                    replaced |= old
             self.views.append({"view": name, "asset_id": new_id, "file_name": file_name, "tag": tag,
                                "mirrored": views[name].mirrored})
         if body.replace:
@@ -327,6 +329,14 @@ class Job:
             for name, ids in _existing(immich, self.sheet_id).items():
                 if name not in pictures:
                     immich.untag(immich.tag_ids()[_tag_name(name, self.sheet_id)], sorted(ids))
+                    replaced |= ids
+        # One tag that finds the whole set: the views and the sheet they came from.
+        everything = [v["asset_id"] for v in self.views] + [self.asset["id"]]
+        tag_id = immich.tag(_tag_name("character", self.sheet_id), everything)
+        # Only views that were replaced. Anything else with this tag was added by hand.
+        replaced -= set(everything)
+        if replaced:
+            immich.untag(tag_id, sorted(replaced))
         if body.album:
             immich.add_to_album(body.album, [v["asset_id"] for v in self.views])
         self.progress = 1.0

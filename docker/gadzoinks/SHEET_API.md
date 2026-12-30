@@ -20,6 +20,8 @@ For `sheetB_6296_00001_.png` the id is `6296`:
 | left | `sheetB_6296_left.png` | `left_6296` |
 | right | `sheetB_6296_right.png` | `right_6296` |
 
+All of them, and the sheet itself, are also tagged `character_6296`.
+
 The id is, in this order:
 
 1. `id` in the request, such as `Jane` (`sheetB_Jane_front.png`, `front_Jane`). Letters,
@@ -69,7 +71,8 @@ a `"box": [x, y, w, h]` instead of a figure number.
 | `replace` | `false` | see below |
 
 If there are already views with this id, the answer is **409**. With `"replace": true` the
-tags move to the new images, so `front_Jane` always finds exactly one. The old images stay.
+tags move to the new images, so `front_Jane` always finds exactly one. The old images stay, without their view and `character_` tags.
+Anything you gave the `character_` tag yourself keeps it.
 
 The answer is **202** with a `job_id`:
 
