@@ -79,6 +79,10 @@ def finding():
     cv2.ellipse(ponytail, (285, 190), (45, 60), 0, 0, 360, HAIR, -1)
     views, warnings = gz_sheet.choose_views(gz_sheet.find_figures(ponytail))
     assert "left" not in views and any("symmetrical" in w for w in warnings), warnings
+    shaded = sheet()  # a darker arm and a parting off centre are not a difference
+    cv2.rectangle(shaded, (255, 225), (275, 520), (35, 35, 160), -1)
+    views, _ = gz_sheet.choose_views(gz_sheet.find_figures(shaded))
+    assert views["left"].mirrored
     braid = sheet()  # in front of the body, so the outline stays the same
     cv2.rectangle(braid, (225, 200), (250, 380), HAIR, -1)
     views, warnings = gz_sheet.choose_views(gz_sheet.find_figures(braid))

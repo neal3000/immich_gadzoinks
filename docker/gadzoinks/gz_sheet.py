@@ -73,7 +73,7 @@ class Figure:
     face: float = 0.0  # share of the head that is skin coloured
     facing: str = ""  # which way the nose points in the picture
     kind: str = ""  # front, back or side
-    uneven: float = 0.0  # share of the upper body whose colour differs from its mirror image
+    uneven: float = 0.0  # share of a front view's upper body with no match on its other side
 
 
 def decode(data: bytes) -> np.ndarray:
@@ -149,6 +149,9 @@ def find_figures(img, sensitivity=1.0, min_height=0.7) -> list[Figure]:
     for f in figs:
         _measure(img, f)
     _classify(figs)
+    for f in figs:
+        if f.kind == "front":
+            f.uneven = _unevenness(img, f)
     return figs
 
 
@@ -181,27 +184,34 @@ def _measure(img, fig):
     fig.face = float(hs.sum() / max(1, head.sum()))
     if hs.any() and head.any():
         fig.facing = "right" if np.nonzero(hs)[1].mean() > np.nonzero(head)[1].mean() else "left"
-    fig.uneven = _unevenness(img[y:y + h, x:x + w], fig.mask[y:y + h, x:x + w])
 
 
-def _unevenness(crop, mask):
-    """How much of the head and chest differs in colour from its own mirror image. Finds
-    what the outline can't show, such as a braid lying in front of one shoulder."""
-    H = 400
-    W = max(8, round(crop.shape[1] * H / crop.shape[0]))
-    top = H // 3
-    lab = cv2.cvtColor(cv2.resize(crop, (W, H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2LAB)
-    lab = cv2.GaussianBlur(lab.astype(np.float32), (0, 0), 4)[:top]
-    m = cv2.resize(mask, (W, H), interpolation=cv2.INTER_AREA)[:top] > 127
+def _unevenness(img, fig):
+    """How much of the head and chest has nothing of a similar colour at about the same
+    place on the other side. Finds what the outline can't show, such as a braid lying in
+    front of one shoulder. Allowing for small shifts ignores shading and a tilted head."""
+    x, y, w, h = fig.box
+    W, top, reach = max(8, round(w * 400 / h)), 133, 8
+    small = cv2.resize(img[y:y + h, x:x + w], (W, 400), interpolation=cv2.INTER_AREA)[:top]
+    m = cv2.resize(fig.mask[y:y + h, x:x + w], (W, 400), interpolation=cv2.INTER_AREA)[:top] > 127
+    lab = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype(np.float32), (0, 0), 2)
     lab[:, :, 0] *= 0.5  # light from one side is not a difference
+    pad = ((reach, reach), (W, W))
+    other, other_m = np.pad(lab[:, ::-1], (*pad, (0, 0))), np.pad(m[:, ::-1], pad)
+    steps = range(-reach, reach + 1, 2)
     scores = []
-    # The body is rarely centred in its box, so try each axis near the middle.
-    for mid in range(int(W * .35), int(W * .65) + 1):
-        r = min(mid, W - mid)
-        both = m[:, mid - r:mid][:, ::-1] & m[:, mid:mid + r]
-        if r and both.sum() * 2 > m.sum() * 0.8:
-            diff = lab[:, mid - r:mid][:, ::-1] - lab[:, mid:mid + r]
-            scores.append(float((np.linalg.norm(diff, axis=2)[both] > 18).mean()))
+    # The body is rarely centred in its box, so try each way of laying one half on the other.
+    for off in range(-int(W * .3), int(W * .3) + 1, 2):
+        if (m & other_m[reach:reach + top, W + off:2 * W + off]).sum() < m.sum() * 0.8:
+            continue
+        nearest = np.full(m.shape, np.inf, np.float32)
+        for dy in steps:
+            for dx in steps:
+                at = (slice(reach + dy, reach + dy + top), slice(W + off + dx, 2 * W + off + dx))
+                d = np.linalg.norm(lab - other[at], axis=2)
+                nearest = np.minimum(nearest, np.where(other_m[at], d, np.inf))
+        both = m & np.isfinite(nearest)
+        scores.append(float((nearest[both] > 24).mean()))
     return min(scores, default=0.0)
 
 
@@ -245,7 +255,7 @@ def _iou(a, b):
 def is_asymmetric(front: Figure) -> bool:
     """Hair or a prop on one side: a flipped side view would contradict the others."""
     top = 256 // 3
-    return front.uneven > 0.12 or _iou(_shape(front)[:top], _shape(front, True)[:top]) < 0.85
+    return front.uneven > 0.05 or _iou(_shape(front)[:top], _shape(front, True)[:top]) < 0.85
 
 
 @dataclass
@@ -270,7 +280,8 @@ def choose_views(figs: list[Figure], mirror=True) -> tuple[dict[str, View], list
     if back:
         views["back"] = View(back)
     # Facing picture-right shows the character's own right side.
-    for s in sides:
+    # The narrowest is the truest profile; a wider one is turned partly to or from the viewer.
+    for s in sorted(sides, key=lambda f: f.torso):
         views.setdefault("right" if s.facing == "right" else "left", View(s))
     for name, other in (("left", "right"), ("right", "left")):
         if name in views or other not in views or views[other].mirrored:
@@ -376,7 +387,7 @@ def _crop_area(img, fig):
     """Pad generously (pale shoes or clothes can fall outside the box), but stop halfway
     to the next thing on the sheet."""
     x, y, w, h = fig.box
-    p = int(h * 0.08)
+    p = int(h * 0.12)
     x0, y0, x1, y1 = x - p, y - p, x + w + p, y + h + p
     for ox, oy, ow, oh in fig.others:
         if oy < y + h and oy + oh > y:
