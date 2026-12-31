@@ -72,6 +72,13 @@ def finding():
         "front": (1, False), "back": (3, False), "left": (2, True), "right": (2, False)}, views
     assert any("flipped" in w for w in warnings)
     assert "left" not in gz_sheet.choose_views(figs, mirror=False)[0]
+    for way in (-1, 1):  # a carved figure: no skin to go by, and soles as wide as the body
+        wood = sheet()
+        side = wood[:, 440:620]
+        side[(side != 235).any(axis=2)] = HAIR
+        cv2.rectangle(wood, (530 - 17, 860), (530 + way * 70, 899), HAIR, -1)
+        found = [f for f in gz_sheet.find_figures(wood) if f.kind == "side"]
+        assert [f.facing for f in found] == ["left" if way < 0 else "right"], found
     figs = gz_sheet.find_figures(sheet(("side-right", "side-left")))
     views, warnings = gz_sheet.choose_views(figs)
     assert views["right"].figure.index == 2 and views["left"].figure.index == 3 and not warnings, warnings

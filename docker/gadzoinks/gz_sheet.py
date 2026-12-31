@@ -135,7 +135,8 @@ def find_figures(img, sensitivity=1.0, min_height=0.7) -> list[Figure]:
         # A bust or limb close-up ends in a straight, wide cut at a panel edge.
         band = max(2, bh // 200)
         cut = max(comp[-band:].any(axis=0).mean(), comp[:band].any(axis=0).mean())
-        if bh / bw > 0.9 and cut < 0.55:
+        # Shoes seen from the side are most of a narrow figure's width too, but little next to its height.
+        if bh / bw > 0.9 and (cut < 0.55 or cut * bw < bh * 0.2):
             whole.append((i, x, y, bw, bh))
     if not whole:
         return []
@@ -152,6 +153,8 @@ def find_figures(img, sensitivity=1.0, min_height=0.7) -> list[Figure]:
     for f in figs:
         if f.kind == "front":
             f.uneven = _unevenness(img, f)
+        elif f.kind == "side":
+            f.facing = _toes(f) or f.facing
     return figs
 
 
@@ -184,6 +187,19 @@ def _measure(img, fig):
     fig.face = float(hs.sum() / max(1, head.sum()))
     if hs.any() and head.any():
         fig.facing = "right" if np.nonzero(hs)[1].mean() > np.nonzero(head)[1].mean() else "left"
+
+
+def _toes(fig) -> str:
+    """Which way the feet point in a side view, or "" if they don't show, as under a long dress.
+    Works when skin and hair are the same colour, such as on a wooden figure."""
+    x, y, w, h = fig.box
+    m = fig.mask[y:y + h, x:x + w] > 0
+    legs = np.nonzero(m[int(h * .80):int(h * .88)].any(axis=0))[0]
+    feet = np.nonzero(m[int(h * .93):].any(axis=0))[0]
+    if not legs.size or not feet.size:
+        return ""
+    lean = ((legs.min() - feet.min()) - (feet.max() - legs.max())) / h
+    return "" if abs(lean) < 0.02 else "left" if lean > 0 else "right"
 
 
 def _unevenness(img, fig):
