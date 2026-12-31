@@ -113,7 +113,9 @@ def _seed_mask(img, sensitivity=1.0):
     bg = np.median(border, axis=0)
     chroma = np.hypot(lab[:, :, 1] - bg[1], lab[:, :, 2] - bg[2])
     light = np.abs(lab[:, :, 0] - bg[0])
-    fg = (chroma > 11 / sensitivity) | (light > 85 / sensitivity)
+    # On a dark backdrop shadows hardly show, and dark clothes and hair are only a little different.
+    min_chroma, min_light = (6, 12) if bg[0] < 100 else (11, 85)
+    fg = (chroma > min_chroma / sensitivity) | (light > min_light / sensitivity)
     return fg.astype(np.uint8) * 255
 
 
@@ -373,10 +375,13 @@ class Matte:
         """White clothes on a white backdrop are often missed in a single pass, and what is
         missed changes with contrast and framing. Merge several passes."""
         h, w = crop.shape[:2]
-        dark = ((crop.astype(np.float32) / 255) ** 5 * 255).astype(np.uint8)
+        edges = np.concatenate([crop[0], crop[-1], crop[:, 0], crop[:, -1]])
+        # Darker brings out white on white, lighter brings out black on black.
+        gamma = 0.45 if np.median(edges) < 100 else 5
+        toned = ((crop.astype(np.float32) / 255) ** gamma * 255).astype(np.uint8)
         side = max(0, (h - w) // 6)
         passes = []
-        for src in (crop, dark):
+        for src in (crop, toned):
             for pad in (0, side):
                 for flip in (False, True):
                     x = cv2.copyMakeBorder(src, 0, 0, pad, pad, cv2.BORDER_REPLICATE)
@@ -403,7 +408,7 @@ def _crop_area(img, fig):
     """Pad generously (pale shoes or clothes can fall outside the box), but stop halfway
     to the next thing on the sheet."""
     x, y, w, h = fig.box
-    p = int(h * 0.12)
+    p = int(h * (0.12 if fig.index else 0.04))  # a box the user drew is where they want it
     x0, y0, x1, y1 = x - p, y - p, x + w + p, y + h + p
     for ox, oy, ow, oh in fig.others:
         if oy < y + h and oy + oh > y:

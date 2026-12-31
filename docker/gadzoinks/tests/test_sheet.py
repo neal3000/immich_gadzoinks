@@ -72,6 +72,11 @@ def finding():
         "front": (1, False), "back": (3, False), "left": (2, True), "right": (2, False)}, views
     assert any("flipped" in w for w in warnings)
     assert "left" not in gz_sheet.choose_views(figs, mirror=False)[0]
+    night = sheet()  # dark clothes on a dark backdrop
+    for color, new in ((RED, (28, 28, 28)), (BLUE, (30, 30, 30)), (HAIR, (20, 20, 20)), ((235,) * 3, (50, 50, 50))):
+        night[(night == color).all(axis=2)] = new
+    figs_n = gz_sheet.find_figures(night)
+    assert [f.kind for f in figs_n] == ["front", "side", "back"], figs_n
     for way in (-1, 1):  # a carved figure: no skin to go by, and soles as wide as the body
         wood = sheet()
         side = wood[:, 440:620]
